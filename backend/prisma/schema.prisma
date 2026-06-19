@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  SKIPPED
+  NO_SHOW
+}
+
+enum QueueStatus {
+  WAITING
+  CALLED
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+  NO_SHOW
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  password     String
+  role         Role          @default(PATIENT)
+  phone        String?
+  avatar       String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  appointments Appointment[] @relation("PatientAppointments")
+  doctor       Doctor?
+  adminOf      Hospital?     @relation("HospitalAdmin")
+}
+
+model Hospital {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  address     String
+  city        String
+  state       String
+  pincode     String?
+  latitude    Float?
+  longitude   Float?
+  phone       String?
+  email       String?
+  website     String?
+  logo        String?
+  rating      Float?    @default(4.5)
+  adminId     String?   @unique
+  admin       User?     @relation("HospitalAdmin", fields: [adminId], references: [id])
+  doctors     Doctor[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Doctor {
+  id                   String        @id @default(cuid())
+  name                 String
+  specialization       String
+  experience           Int           @default(0)
+  qualification        String?
+  bio                  String?
+  avgConsultationTime  Int           @default(15) // minutes
+  consultationFee      Float?
+  rating               Float?        @default(4.5)
+  isAvailable          Boolean       @default(true)
+  queueActive          Boolean       @default(false)
+  queuePaused          Boolean       @default(false)
+  currentToken         Int           @default(0)
+  hospitalId           String
+  hospital             Hospital      @relation(fields: [hospitalId], references: [id])
+  userId               String?       @unique
+  user                 User?         @relation(fields: [userId], references: [id])
+  appointments         Appointment[]
+  schedule             Schedule[]
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+}
+
+model Schedule {
+  id        String   @id @default(cuid())
+  doctorId  String
+  doctor    Doctor   @relation(fields: [doctorId], references: [id])
+  dayOfWeek Int      // 0=Sunday, 6=Saturday
+  startTime String   // "09:00"
+  endTime   String   // "17:00"
+  slotDuration Int   @default(15) // minutes
+  isActive  Boolean  @default(true)
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  patientId       String
+  patient         User              @relation("PatientAppointments", fields: [patientId], references: [id])
+  doctorId        String
+  doctor          Doctor            @relation(fields: [doctorId], references: [id])
+  appointmentDate DateTime
+  queueToken      Int
+  status          AppointmentStatus @default(PENDING)
+  estimatedTime   DateTime?
+  notes           String?
+  symptoms        String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  queueEntry      QueueEntry?
+}
+
+model QueueEntry {
+  id              String      @id @default(cuid())
+  appointmentId   String      @unique
+  appointment     Appointment @relation(fields: [appointmentId], references: [id])
+  position        Int
+  actualStartTime DateTime?
+  actualEndTime   DateTime?
+  waitTime        Int?        // actual wait in minutes
+  status          QueueStatus @default(WAITING)
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
